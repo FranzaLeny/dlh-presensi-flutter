@@ -129,25 +129,3 @@ jobs:
             > Jika mengalami konflik saat instal, pastikan APK ini ditandatangani dengan keystore yang sama seperti versi sebelumnya.
 
           artifacts: "apks/*.apk"
-
-  upload-gdrive:
-    runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name != 'pull_request'
-    steps:
-      - name: Unduh Artifact APK
-        uses: actions/download-artifact@v4
-        with:
-          name: apk-artifacts
-          path: apks
-
-      - name: Upload APK ke Google Drive (OAuth2 Rclone)
-        uses: rclone/rclone-action@v1
-        with:
-          args: copy apks/ gdrive: --drive-root-folder-id=1C1JlytzFO1GdVkcjUsRP4MO92x_EclEU
-        env:
-          RCLONE_CONFIG_GDRIVE_TYPE: drive
-          RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          RCLONE_CONFIG_GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          RCLONE_CONFIG_GDRIVE_SCOPE: drive
