@@ -7,6 +7,26 @@ import '../../data/remote/api_client.dart';
 import '../auth_service.dart';
 import '../time_service.dart';
 
+/// Ekstrak objek PengaturanPresensi dari response API (mendukung wrapper `result` / `data` atau objek langsung)
+PengaturanPresensi? parsePengaturanResponse(dynamic data) {
+  if (data is! Map) return null;
+
+  dynamic rawPayload = data;
+  if (data.containsKey('result')) {
+    rawPayload = data['result'];
+  } else if (data.containsKey('data')) {
+    rawPayload = data['data'];
+  }
+
+  if (rawPayload is! Map) return null;
+  final map = Map<String, dynamic>.from(rawPayload);
+  if (map['id'] == null && map['skpdId'] == null && map['latitude'] == null) {
+    return null;
+  }
+
+  return PengaturanPresensi.fromJson(map);
+}
+
 /// Sinkronisasi pengaturan presensi dari server ke SQLite lokal
 Future<void> syncSettings({String? skpdId}) async {
   try {
@@ -28,11 +48,8 @@ Future<void> syncSettings({String? skpdId}) async {
       queryParameters: {'skpdId': resolvedSkpdId},
     );
 
-    final data = response.data;
-    if (data is Map) {
-      final pengaturan = PengaturanPresensi.fromJson(
-        Map<String, dynamic>.from(data),
-      );
+    final pengaturan = parsePengaturanResponse(response.data);
+    if (pengaturan != null) {
       await SettingsDao.save(pengaturan);
       await TimeService.syncTime();
     }

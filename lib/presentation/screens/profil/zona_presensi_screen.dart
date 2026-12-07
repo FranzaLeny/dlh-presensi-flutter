@@ -25,7 +25,11 @@ class _ZonaPresensiScreenState extends State<ZonaPresensiScreen> {
   }
 
   Future<void> _loadPengaturan() async {
-    final p = await SettingsDao.getFirst();
+    final pegawai = await AuthService.getPegawai();
+    final p = pegawai?.skpdId != null
+        ? (await SettingsDao.getBySkpdId(pegawai!.skpdId) ??
+            await SettingsDao.getFirst())
+        : await SettingsDao.getFirst();
     if (mounted) {
       setState(() {
         _pengaturan = p;
@@ -48,7 +52,8 @@ class _ZonaPresensiScreenState extends State<ZonaPresensiScreen> {
         return;
       }
       await syncSettings(skpdId: skpdId);
-      final pengaturan = await SettingsDao.getFirst();
+      final pengaturan =
+          await SettingsDao.getBySkpdId(skpdId) ?? await SettingsDao.getFirst();
       if (mounted) {
         setState(() {
           _pengaturan = pengaturan;

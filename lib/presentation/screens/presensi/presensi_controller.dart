@@ -81,7 +81,9 @@ mixin PresensiController
       pegawaiData = pegawai;
       final pegawaiId = pegawai.id;
 
-      var settings = await SettingsDao.getFirst();
+      var settings =
+          await SettingsDao.getBySkpdId(pegawai.skpdId) ??
+          await SettingsDao.getFirst();
       pengaturan = settings;
 
       final serverTime = await TimeService.getEstimatedServerTime().catchError(
@@ -115,7 +117,9 @@ mixin PresensiController
         final now = DateTime.now();
         await syncLogsBulanan(now.year, now.month);
 
-        final freshSettings = await SettingsDao.getFirst();
+        final freshSettings =
+            await SettingsDao.getBySkpdId(pegawai.skpdId) ??
+            await SettingsDao.getFirst();
         final freshLogs = await PresensiDao.getByDate(pegawaiId, today);
         final freshAbsences = await AbsenDao.getByDate(today);
         final freshActiveAbsence = freshAbsences
