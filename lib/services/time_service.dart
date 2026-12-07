@@ -35,9 +35,10 @@ class TimeService {
     try {
       final response = await apiClient.get('/server-time');
       final data = response.data;
-      if (data['time'] != null) {
-        final serverTimeMs =
-            DateTime.parse(data['time'] as String).millisecondsSinceEpoch;
+      if (data is Map && data['time'] != null) {
+        final parsedTime = DateTime.tryParse(data['time'].toString());
+        if (parsedTime == null) return;
+        final serverTimeMs = parsedTime.millisecondsSinceEpoch;
         final perfTime = _perfNow();
         final deviceTimeMs = DateTime.now().millisecondsSinceEpoch;
 

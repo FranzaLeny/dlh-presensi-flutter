@@ -25,15 +25,20 @@ class HariLibur {
 
   /// Dari response API (JSON camelCase)
   factory HariLibur.fromJson(Map<String, dynamic> json) {
+    final rawTanggal = json['tanggal'];
+    final resolvedTanggal = rawTanggal is List
+        ? (rawTanggal.isNotEmpty ? rawTanggal.first.toString() : '')
+        : (rawTanggal?.toString() ?? '');
+
     return HariLibur(
-      id: json['id'] as String,
-      tanggal: json['tanggal'] as String,
-      nama: json['nama'] as String,
-      tipe: json['tipe'] as String,
-      keterangan: json['keterangan'] as String?,
-      dokumenUrl: json['dokumenUrl'] as String?,
-      createdAt: json['createdAt'] as String?,
-      updatedAt: json['updatedAt'] as String?,
+      id: json['id']?.toString() ?? '',
+      tanggal: resolvedTanggal,
+      nama: json['nama']?.toString() ?? '',
+      tipe: json['tipe']?.toString() ?? 'libur_nasional',
+      keterangan: json['keterangan']?.toString(),
+      dokumenUrl: json['dokumenUrl']?.toString(),
+      createdAt: json['createdAt']?.toString(),
+      updatedAt: json['updatedAt']?.toString(),
     );
   }
 

@@ -9,7 +9,6 @@ import '../../data/models/presensi_log.dart';
 import '../../data/models/sync_response.dart';
 import '../../data/remote/api_client.dart';
 import '../auth_service.dart';
-import '../storage_service.dart';
 import 'sync_upload.dart';
 
 const _storage = FlutterSecureStorage();
@@ -31,44 +30,55 @@ Future<({int synced, int errors})> syncLogsBulanan(int year, int month) async {
   final unsyncedLogs = logs.where((l) => !l.isSynced).toList();
   final pushResult = await _syncLogBatch(unsyncedLogs);
 
-  // 2. PULL: Tarik riwayat presensi bulan ini dari server
+  // 2. PULL: Tarik seluruh halaman riwayat presensi bulan ini milik pegawai dari server
   try {
     final connectivityResult = await Connectivity().checkConnectivity();
     if (!connectivityResult.contains(ConnectivityResult.none)) {
-      // Hitung tanggal 1 dan tanggal terakhir bulan
-      final startOfMonth = DateTime(year, month, 1);
-      final endOfMonth = DateTime(year, month + 1, 0);
+      final monthStr = month.toString().padLeft(2, '0');
+      final lastDay = DateTime(year, month + 1, 0).day;
+      final tanggalMulai = '$year-$monthStr-01';
+      final tanggalSelesai = '$year-$monthStr-${lastDay.toString().padLeft(2, '0')}';
 
-      final response = await apiClient.get(
-        '/umum/presensi/log',
-        queryParameters: {
-          'tanggalMulai': startOfMonth.toIso8601String().split('T')[0],
-          'tanggalSelesai': endOfMonth.toIso8601String().split('T')[0],
-        },
-      );
+      final List<PresensiLog> serverLogs = [];
+      var pulledSuccessfully = false;
+      int? currentPage = 1;
+      var pageCount = 0;
 
-      final data = response.data;
-      if (data != null && data['items'] is List) {
-        final List<dynamic> items = data['items'];
+      while (currentPage != null && pageCount < 50) {
+        pageCount++;
+        final response = await apiClient.get(
+          '/umum/presensi/log',
+          queryParameters: {
+            if (pegawai.id.isNotEmpty) 'pegawaiId': pegawai.id,
+            'tanggalMulai': tanggalMulai,
+            'tanggalSelesai': tanggalSelesai,
+            'page': currentPage,
+            'limit': 200,
+          },
+        );
 
-        // Hapus foto dari server untuk log yang sudah terverifikasi (status 11 atau 20)
-        for (final item in items) {
-          final status = (item['status'] as num?)?.toInt() ?? 2;
-          final key = item['fotoUrl'] as String?;
-          if ((status == 11 || status == 20) && key != null && key.isNotEmpty) {
-            try {
-              await StorageService.deleteFile(entity: 'presensi', key: key);
-            } catch (e) {
-              debugPrint('Gagal hapus foto presensi terverifikasi dari server: $e');
-            }
-          }
+        final data = response.data;
+        if (data is! Map || data['items'] is! List) break;
+
+        pulledSuccessfully = true;
+
+        serverLogs.addAll(
+          parsePresensiLogItems(
+            data,
+            filterPegawaiId: pegawai.id.isNotEmpty ? pegawai.id : null,
+          ),
+        );
+
+        final nextPage = extractNextPage(data);
+        if (nextPage == null || nextPage <= currentPage) {
+          currentPage = null;
+        } else {
+          currentPage = nextPage;
         }
+      }
 
-        final serverLogs = items
-            .map((item) => PresensiLog.fromJson(item))
-            .toList();
-
-        // 3. Simpan ke lokal dan timpa history lama
+      // 3. Simpan ke lokal dan timpa history lama hanya jika pull berhasil
+      if (pulledSuccessfully) {
         await PresensiDao.replaceHistoryByMonth(
           pegawai.id,
           year,
@@ -158,8 +168,13 @@ Future<({int synced, int errors})> _syncLogBatch(
       },
     );
 
+    final rawResponseData = response.data;
+    if (rawResponseData is! Map) {
+      return (synced: syncedCount, errors: errorCount + refreshedLogs.length);
+    }
+
     final syncResponse = SyncResponse.fromJson(
-      response.data as Map<String, dynamic>,
+      Map<String, dynamic>.from(rawResponseData),
     );
 
     // 4. Tandai sebagai synced dan simpan detailnya
@@ -176,6 +191,9 @@ Future<({int synced, int errors})> _syncLogBatch(
     }
 
     if (syncResponse.unSyncedIds.isNotEmpty) {
+      debugPrint(
+        'Log presensi tidak tersinkronisasi (kemungkinan bentrok tanggal absen): ${syncResponse.unSyncedIds}',
+      );
       errorCount += syncResponse.unSyncedIds.length;
     }
   } catch (error) {
@@ -218,9 +236,46 @@ Future<bool> syncSingleLog(String logId) async {
   }
 
   final result = await _syncLogBatch([log]);
+  if (result.errors > 0 && result.synced == 0) {
+    throw Exception(
+      'Log presensi gagal disinkronkan (kemungkinan sudah ada pengajuan cuti/sakit/tugas pada tanggal tersebut).',
+    );
+  }
   if (result.errors > 0) {
     throw Exception('Gagal mengirim data ke server');
   }
 
   return result.synced > 0;
+}
+
+/// Parsing daftar PresensiLog dari response `{ items, meta }` dengan filter opsional pegawaiId
+@visibleForTesting
+List<PresensiLog> parsePresensiLogItems(
+  dynamic responseData, {
+  String? filterPegawaiId,
+}) {
+  if (responseData is! Map || responseData['items'] is! List) return [];
+  final items = responseData['items'] as List<dynamic>;
+
+  return items
+      .whereType<Map>()
+      .map((raw) => PresensiLog.fromJson(Map<String, dynamic>.from(raw)))
+      .where((log) =>
+          filterPegawaiId == null ||
+          filterPegawaiId.isEmpty ||
+          log.pegawaiId == filterPegawaiId)
+      .toList();
+}
+
+/// Mengambil nomor halaman berikutnya dari objek `meta` pagination backend
+@visibleForTesting
+int? extractNextPage(dynamic responseData) {
+  if (responseData is! Map) return null;
+  final meta = responseData['meta'];
+  if (meta is! Map) return null;
+  final nextPage = meta['nextPage'];
+  if (nextPage is int) return nextPage;
+  if (nextPage is num) return nextPage.toInt();
+  if (nextPage is String) return int.tryParse(nextPage);
+  return null;
 }

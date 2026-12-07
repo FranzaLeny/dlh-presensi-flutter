@@ -12,10 +12,13 @@ Future<void> syncAbsenPegawai() async {
 
     final response = await apiClient.get('/umum/presensi/absen/pegawai');
     final data = response.data;
-    if (data != null && data['items'] is List) {
-      final List<dynamic> items = data['items'];
-      final list = items.map((item) => PresensiAbsen.fromJson(item)).toList();
-      
+    if (data is Map && data['items'] is List) {
+      final List<dynamic> items = data['items'] as List<dynamic>;
+      final list = items
+          .whereType<Map>()
+          .map((item) => PresensiAbsen.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+
       await AbsenDao.replaceBulk(list);
     }
   } catch (err) {

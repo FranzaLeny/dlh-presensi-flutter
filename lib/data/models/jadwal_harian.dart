@@ -2,6 +2,8 @@
 // Model: JadwalHarian — Jadwal Harian Fleksibel
 // ====================================
 
+import '../../core/utils/parse_utils.dart';
+
 class JadwalHarian {
   final int hari; // 0=Minggu, 6=Sabtu
   final String jamMasuk; // format: HH:mm:ss
@@ -22,12 +24,12 @@ class JadwalHarian {
   /// Dari response API (JSON camelCase)
   factory JadwalHarian.fromJson(Map<String, dynamic> json) {
     return JadwalHarian(
-      hari: (json['hari'] as num).toInt(),
-      jamMasuk: (json['jamMasuk'] as String?) ?? '08:00:00',
-      jamPulang: (json['jamPulang'] as String?) ?? '16:00:00',
-      jamIstirahatMulai: json['jamIstirahatMulai'] as String?,
-      jamIstirahatSelesai: json['jamIstirahatSelesai'] as String?,
-      isLibur: (json['isLibur'] as num?)?.toInt() ?? 0,
+      hari: parseInt(json['hari']),
+      jamMasuk: json['jamMasuk']?.toString() ?? '08:00:00',
+      jamPulang: json['jamPulang']?.toString() ?? '16:00:00',
+      jamIstirahatMulai: json['jamIstirahatMulai']?.toString(),
+      jamIstirahatSelesai: json['jamIstirahatSelesai']?.toString(),
+      isLibur: parseInt(json['isLibur']),
     );
   }
 

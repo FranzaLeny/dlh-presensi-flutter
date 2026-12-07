@@ -104,12 +104,12 @@ class Pegawai {
       updatedAt: json['updatedAt']?.toString(),
       createdBy: json['createdBy']?.toString(),
       updatedBy: json['updatedBy']?.toString(),
-      pangkatGolongan: json['pangkatGolongan'] != null
+      pangkatGolongan: json['pangkatGolongan'] is Map
           ? PangkatGolongan.fromJson(
-              json['pangkatGolongan'] as Map<String, dynamic>)
+              Map<String, dynamic>.from(json['pangkatGolongan'] as Map))
           : null,
-      skpd: json['skpd'] != null
-          ? Skpd.fromJson(json['skpd'] as Map<String, dynamic>)
+      skpd: json['skpd'] is Map
+          ? Skpd.fromJson(Map<String, dynamic>.from(json['skpd'] as Map))
           : null,
     );
   }

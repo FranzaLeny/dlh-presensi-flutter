@@ -44,29 +44,29 @@ class PengaturanPresensi {
 
   /// Dari response API (JSON camelCase)
   factory PengaturanPresensi.fromJson(Map<String, dynamic> json) {
+    final skpdObj = json['skpd'];
+    final rawJadwal = json['jadwalHarian'];
+
     return PengaturanPresensi(
-      id: (json['id'] ?? json['skpdId'] ?? 'default') as String,
-      skpdId: json['skpdId'] as String,
-      namaKantor: json['skpd']?['nama'] as String?,
-      latitude: (json['latitude'] is String)
-          ? double.parse(json['latitude'] as String)
-          : (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] is String)
-          ? double.parse(json['longitude'] as String)
-          : (json['longitude'] as num).toDouble(),
-      radius: (json['radius'] as num?)?.toInt() ?? 100,
-      jamMasuk: (json['jamMasuk'] as String?) ?? '08:00:00',
-      jamIstirahatMulai: (json['jamIstirahatMulai'] as String?) ?? '12:00:00',
+      id: (json['id'] ?? json['skpdId'] ?? 'default').toString(),
+      skpdId: json['skpdId']?.toString() ?? '',
+      namaKantor: skpdObj is Map ? skpdObj['nama']?.toString() : null,
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
+      radius: parseInt(json['radius'], defaultValue: 100),
+      jamMasuk: json['jamMasuk']?.toString() ?? '08:00:00',
+      jamIstirahatMulai: json['jamIstirahatMulai']?.toString() ?? '12:00:00',
       jamIstirahatSelesai:
-          (json['jamIstirahatSelesai'] as String?) ?? '13:00:00',
-      jamPulang: (json['jamPulang'] as String?) ?? '16:00:00',
-      tanggalMulai: json['tanggalMulai'] as String?,
-      tanggalBerakhir: json['tanggalBerakhir'] as String?,
-      status: (json['status'] as num?)?.toInt() ?? 10,
-      updatedAt: json['updatedAt'] as String?,
-      jadwalHarian: json['jadwalHarian'] != null
-          ? (json['jadwalHarian'] as List)
-              .map((e) => JadwalHarian.fromJson(e as Map<String, dynamic>))
+          json['jamIstirahatSelesai']?.toString() ?? '13:00:00',
+      jamPulang: json['jamPulang']?.toString() ?? '16:00:00',
+      tanggalMulai: json['tanggalMulai']?.toString(),
+      tanggalBerakhir: json['tanggalBerakhir']?.toString(),
+      status: parseInt(json['status'], defaultValue: 10),
+      updatedAt: json['updatedAt']?.toString(),
+      jadwalHarian: rawJadwal is List
+          ? rawJadwal
+              .whereType<Map>()
+              .map((e) => JadwalHarian.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : null,
     );

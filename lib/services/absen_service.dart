@@ -89,9 +89,12 @@ class AbsenService {
     );
 
     final data = response.data;
-    if (data != null && data['items'] is List) {
-      final List<dynamic> items = data['items'];
-      return items.map((item) => PresensiAbsen.fromJson(item)).toList();
+    if (data is Map && data['items'] is List) {
+      final List<dynamic> items = data['items'] as List<dynamic>;
+      return items
+          .whereType<Map>()
+          .map((item) => PresensiAbsen.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
     }
     return [];
   }

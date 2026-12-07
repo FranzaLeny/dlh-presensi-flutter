@@ -2,6 +2,8 @@
 // Model: SyncResponse — Response dari API Sync
 // ====================================
 
+import '../../core/utils/parse_utils.dart';
+
 /// Response dari API sync
 class SyncResponse {
   final List<SyncedItem> synced;
@@ -13,15 +15,19 @@ class SyncResponse {
   });
 
   factory SyncResponse.fromJson(Map<String, dynamic> json) {
+    final rawSynced = json['synced'];
+    final rawUnSynced = json['unSyncedIds'];
+
     return SyncResponse(
-      synced: (json['synced'] as List<dynamic>?)
-              ?.map((e) => SyncedItem.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
-      unSyncedIds: (json['unSyncedIds'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          [],
+      synced: rawSynced is List
+          ? rawSynced
+              .whereType<Map>()
+              .map((e) => SyncedItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
+      unSyncedIds: rawUnSynced is List
+          ? rawUnSynced.where((e) => e != null).map((e) => e.toString()).toList()
+          : [],
     );
   }
 }
@@ -41,10 +47,10 @@ class SyncedItem {
 
   factory SyncedItem.fromJson(Map<String, dynamic> json) {
     return SyncedItem(
-      id: json['id'] as String,
-      status: (json['status'] as num).toInt(),
-      isLuarRadius: (json['isLuarRadius'] as num?)?.toInt() ?? 0,
-      keterangan: json['keterangan'] as String?,
+      id: json['id']?.toString() ?? '',
+      status: parseInt(json['status']),
+      isLuarRadius: parseInt(json['isLuarRadius']),
+      keterangan: json['keterangan']?.toString(),
     );
   }
 }

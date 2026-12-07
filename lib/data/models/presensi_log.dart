@@ -100,27 +100,32 @@ class PresensiLog {
 
   /// Dari response API (JSON camelCase)
   factory PresensiLog.fromJson(Map<String, dynamic> json) {
+    final parsedStatus = parseInt(json['status'], defaultValue: 2);
+    final isVerified = parsedStatus == 11 || parsedStatus == 20;
+    final verifikatorUser = json['verifikatorUser'];
+
     return PresensiLog(
-      id: json['id'] as String,
-      pegawaiId: json['pegawaiId'] as String,
-      pengaturanId: json['pengaturanId'] as String,
-      tanggal: json['tanggal'] as String,
-      tipe: TipePresensi.fromString(json['tipe'] as String),
-      waktu: json['waktu'] as String,
-      latitude: (json['latitude'] is String)
-          ? double.parse(json['latitude'] as String)
-          : (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] is String)
-          ? double.parse(json['longitude'] as String)
-          : (json['longitude'] as num).toDouble(),
-      fotoPath: ((json['status'] as num?)?.toInt() == 11 || (json['status'] as num?)?.toInt() == 20) ? null : json['fotoPath'] as String?,
-      fotoUrl: ((json['status'] as num?)?.toInt() == 11 || (json['status'] as num?)?.toInt() == 20) ? null : json['fotoUrl'] as String?,
-      isLuarRadius: (json['isLuarRadius'] as num?)?.toInt() ?? 0,
-      status: (json['status'] as num?)?.toInt() ?? 2,
-      keterangan: json['keterangan'] as String?,
-      isSynced: json['isSynced'] == true || json['isSynced'] == 1,
-      deviceId: json['deviceId'] as String?,
-      namaVerifikator: json['namaVerifikator'] as String?,
+      id: json['id']?.toString() ?? '',
+      pegawaiId: json['pegawaiId']?.toString() ?? '',
+      pengaturanId: json['pengaturanId']?.toString() ?? '',
+      tanggal: json['tanggal']?.toString() ?? '',
+      tipe: TipePresensi.fromString(json['tipe']?.toString() ?? 'masuk'),
+      waktu: json['waktu']?.toString() ?? '',
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
+      fotoPath: isVerified ? null : json['fotoPath']?.toString(),
+      fotoUrl: isVerified ? null : json['fotoUrl']?.toString(),
+      isLuarRadius: parseInt(json['isLuarRadius']),
+      status: parsedStatus,
+      keterangan: json['keterangan']?.toString(),
+      isSynced: json['isSynced'] == null
+          ? true
+          : (json['isSynced'] == true || json['isSynced'] == 1),
+      deviceId: json['deviceId']?.toString(),
+      namaVerifikator: json['namaVerifikator']?.toString() ??
+          (verifikatorUser is Map
+              ? verifikatorUser['name']?.toString()
+              : null),
     );
   }
 

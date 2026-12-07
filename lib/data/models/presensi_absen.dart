@@ -30,21 +30,38 @@ class PresensiAbsen {
   });
 
   /// Dari response API (JSON camelCase)
+  /// Mendukung `tanggal` berupa String (list endpoint) maupun List (detail/create/update endpoint)
   factory PresensiAbsen.fromJson(Map<String, dynamic> json) {
+    final rawTanggal = json['tanggal'];
+    final resolvedTanggal = rawTanggal is List
+        ? (rawTanggal.isNotEmpty ? rawTanggal.first.toString() : '')
+        : (rawTanggal?.toString() ?? '');
+
     return PresensiAbsen(
-      id: json['id'] as String,
-      skpdId: json['skpdId'] as String,
-      pegawaiId: json['pegawaiId'] as String,
-      tanggal: json['tanggal'] as String,
-      tipe: json['tipe'] as String,
-      keterangan: json['keterangan'] as String?,
-      dokumenUrl: json['dokumenUrl'] as String?,
-      status: (json['status'] as num).toInt(),
-      createdAt: json['createdAt'] as String?,
-      updatedAt: json['updatedAt'] as String?,
-      createdBy: json['createdBy'] as String?,
-      updatedBy: json['updatedBy'] as String?,
+      id: json['id']?.toString() ?? '',
+      skpdId: json['skpdId']?.toString() ?? '',
+      pegawaiId: json['pegawaiId']?.toString() ?? '',
+      tanggal: resolvedTanggal,
+      tipe: json['tipe']?.toString() ?? 'cuti',
+      keterangan: json['keterangan']?.toString(),
+      dokumenUrl: json['dokumenUrl']?.toString(),
+      status: parseInt(json['status'], defaultValue: 0),
+      createdAt: json['createdAt']?.toString(),
+      updatedAt: json['updatedAt']?.toString(),
+      createdBy: json['createdBy']?.toString(),
+      updatedBy: json['updatedBy']?.toString(),
     );
+  }
+
+  /// Ekspansi objek grouped response (`tanggal: List<String>`) ke daftar PresensiAbsen
+  static List<PresensiAbsen> fromGroupedJson(Map<String, dynamic> json) {
+    final rawTanggal = json['tanggal'];
+    if (rawTanggal is List) {
+      return rawTanggal
+          .map((tgl) => PresensiAbsen.fromJson({...json, 'tanggal': tgl.toString()}))
+          .toList();
+    }
+    return [PresensiAbsen.fromJson(json)];
   }
 
   /// Dari row SQLite (snake_case)

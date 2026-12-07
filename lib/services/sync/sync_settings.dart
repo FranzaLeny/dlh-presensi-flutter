@@ -1,4 +1,5 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../data/local/settings_dao.dart';
 import '../../data/models/pengaturan_presensi.dart';
@@ -28,10 +29,18 @@ Future<void> syncSettings({String? skpdId}) async {
     );
 
     final data = response.data;
-    if (data != null) {
-      final pengaturan = PengaturanPresensi.fromJson(data);
+    if (data is Map) {
+      final pengaturan = PengaturanPresensi.fromJson(
+        Map<String, dynamic>.from(data),
+      );
       await SettingsDao.save(pengaturan);
       await TimeService.syncTime();
+    }
+  } on DioException catch (err) {
+    if (err.response?.statusCode == 404) {
+      debugPrint('Pengaturan presensi aktif untuk SKPD belum tersedia di server (404).');
+    } else {
+      debugPrint('Error in syncSettings: ${err.message}');
     }
   } catch (err, stack) {
     debugPrint('Error in syncSettings: $err');

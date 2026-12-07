@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/config/env.dart';
 import '../core/utils/crypto_utils.dart';
 import '../core/utils/device_utils.dart';
+import '../core/utils/error_utils.dart';
 import '../data/models/pegawai.dart';
 import '../data/remote/api_client.dart';
 import 'storage_service.dart';
@@ -39,11 +40,17 @@ class AuthService {
     final response = await apiClient.post(endpoint, data: payload);
 
     final data = response.data;
-    final token = data['token'] ?? data['session']?['token'];
-    if (token != null) {
-      await _storage.write(key: _tokenKey, value: token as String);
+    if (data is! Map<String, dynamic>) {
+      throw Exception('Respons login dari server tidak valid.');
+    }
+    final sessionObj = data['session'];
+    final token = data['token'] ??
+        (sessionObj is Map ? sessionObj['token'] : null);
+    if (token is String && token.isNotEmpty) {
+      await _storage.write(key: _tokenKey, value: token);
     }
 
+    invalidateAuthCache();
     _cachedHasSession = null; // Invalidate session cache upon new login
 
     // Ambil data pegawai dari server dan sinkronisasi (download foto)
@@ -110,18 +117,28 @@ class AuthService {
       );
 
       final data = response.data;
-      if (data['key'] != null) {
-        await _storage.write(key: _apiKeyKey, value: data['key'] as String);
+      if (data is! Map<String, dynamic>) {
+        throw Exception('Respons pendaftaran perangkat dari server tidak valid.');
+      }
+      final key = data['key']?.toString();
+      if (key != null && key.isNotEmpty) {
+        await _storage.write(key: _apiKeyKey, value: key);
       } else {
         throw Exception('Gagal mendapatkan API Key dari server.');
       }
 
-      if (data['id'] != null) {
-        await _storage.write(key: _apiKeyIdKey, value: data['id'] as String);
+      final id = data['id']?.toString();
+      if (id != null && id.isNotEmpty) {
+        await _storage.write(key: _apiKeyIdKey, value: id);
       }
+      invalidateAuthCache();
     } catch (err) {
+      if (err is DioException) rethrow;
+      final msg = getErrorMessage(err);
       throw Exception(
-        'Gagal mendaftarkan perangkat. Silakan hubungi admin atau coba lagi.',
+        msg.isNotEmpty
+            ? msg
+            : 'Gagal mendaftarkan perangkat. Silakan hubungi admin atau coba lagi.',
       );
     }
   }
@@ -241,18 +258,28 @@ class AuthService {
   }
 
   // ── Auth: Kelola Perangkat (API Keys) ─────────────────────────────────
-  static Future<List<dynamic>> listMyApiKeys() async {
+  @visibleForTesting
+  static List<Map<String, dynamic>> parseApiKeyListResponse(dynamic data) {
+    final List<dynamic> rawList;
+    if (data is Map && data['apiKeys'] is List) {
+      rawList = data['apiKeys'] as List<dynamic>;
+    } else if (data is Map && data['items'] is List) {
+      rawList = data['items'] as List<dynamic>;
+    } else if (data is List) {
+      rawList = data;
+    } else {
+      return [];
+    }
+    return rawList.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  static Future<List<Map<String, dynamic>>> listMyApiKeys() async {
     final response = await apiClient.get(
       '/auth/api-key/list',
       queryParameters: {'configId': 'presensi'},
     );
 
-    if (response.data is Map && response.data['apiKeys'] != null) {
-      return response.data['apiKeys'] as List<dynamic>;
-    } else if (response.data is List) {
-      return response.data as List<dynamic>;
-    }
-    return [];
+    return parseApiKeyListResponse(response.data);
   }
 
   static Future<void> deleteApiKey(String keyId) async {
@@ -266,19 +293,29 @@ class AuthService {
   }
 
   // ── Auth: Manajemen Sesi (Sessions) ──────────────────────────────────
-  static Future<List<dynamic>> listSessions() async {
-    final response = await apiClient.get('/auth/sessions');
-    if (response.data is List) {
-      return response.data as List<dynamic>;
-    } else if (response.data is Map && response.data['sessions'] != null) {
-      return response.data['sessions'] as List<dynamic>;
+  @visibleForTesting
+  static List<Map<String, dynamic>> parseSessionListResponse(dynamic data) {
+    final List<dynamic> rawList;
+    if (data is List) {
+      rawList = data;
+    } else if (data is Map && data['sessions'] is List) {
+      rawList = data['sessions'] as List<dynamic>;
+    } else if (data is Map && data['items'] is List) {
+      rawList = data['items'] as List<dynamic>;
+    } else {
+      return [];
     }
-    return [];
+    return rawList.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  static Future<List<Map<String, dynamic>>> listSessions() async {
+    final response = await apiClient.get('/auth/list-sessions');
+    return parseSessionListResponse(response.data);
   }
 
   static Future<void> revokeSession(String sessionToken) async {
     await apiClient.post(
-      '/auth/session/revoke',
+      '/auth/revoke-session',
       data: {'token': sessionToken},
     );
   }
@@ -314,22 +351,25 @@ class AuthService {
   }
 
   // ── Fetch profil pegawai dari server ───────────────────────────────────
+  @visibleForTesting
+  static Pegawai? parsePegawaiResponse(dynamic data) {
+    if (data == null) return null;
+    if (data is! Map) {
+      throw const FormatException('Format data pegawai dari server tidak valid.');
+    }
+    final body = Map<String, dynamic>.from(data);
+    return Pegawai.fromJson(body);
+  }
+
   static Future<Pegawai?> fetchMyPegawai() async {
     try {
       final response = await apiClient.get('/auth/me/pegawai');
-      final Map<String, dynamic> body = response.data;
-      final payload = body.containsKey('data')
-          ? body['data'] as Map<String, dynamic>
-          : body.containsKey('result')
-              ? body['result'] as Map<String, dynamic>
-              : body;
-      
-      debugPrint('PAYLOAD PEGAWAI: $payload');
-              
-      return Pegawai.fromJson(payload);
-    } catch (e) {
-      debugPrint('Error fetchMyPegawai: $e');
-      return null;
+      return parsePegawaiResponse(response.data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return null;
+      }
+      rethrow;
     }
   }
 

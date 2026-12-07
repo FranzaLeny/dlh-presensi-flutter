@@ -22,42 +22,121 @@ String _httpStatusMessage(int statusCode) {
   };
 }
 
-/// Memeriksa apakah pesan error mengandung istilah teknis/sistem
+final _upperSnakeCaseRegex = RegExp(r'^[A-Z0-9_]+$');
+
+/// Memeriksa apakah pesan error mengandung istilah teknis/stacktrace internal
 bool _isTechnicalMessage(String msg) {
   final cleanMsg = msg.toLowerCase();
   final technicalKeywords = [
     'sql',
+    'postgres',
+    'drizzle',
     'database',
-    'query',
     'syntax',
     'null pointer',
     'exception',
     'dioexception',
     'socketexception',
     'handshake',
-    'failed to',
-    'unexpected',
-    'undefined',
-    'unauthorized',
-    'forbidden',
-    'not found',
-    'internal server error',
-    'bad gateway',
-    'service unavailable',
-    'method not allowed',
-    'argument',
+    'typeerror',
     'type cast',
     'stacktrace',
-    'table',
-    'column',
-    'row',
-    'invalid signature',
-    'crypto',
-    'rsa',
-    'keypair',
+    'prettify',
+    '✖ ',
   ];
-  
+
   return technicalKeywords.any((keyword) => cleanMsg.contains(keyword));
+}
+
+/// Terjemahan pesan/kode error standar Better Auth & backend ke Bahasa Indonesia
+String? _translateKnownError({String? code, String? rawMessage}) {
+  final normalizedCode = code?.trim().toUpperCase();
+  switch (normalizedCode) {
+    case 'INVALID_EMAIL_OR_PASSWORD':
+    case 'INVALID_USERNAME_OR_PASSWORD':
+      return 'Username/email atau password salah.';
+    case 'INVALID_PASSWORD':
+      return 'Password yang Anda masukkan salah.';
+    case 'INVALID_OTP':
+      return 'Kode OTP tidak valid atau sudah kedaluwarsa.';
+    case 'OTP_EXPIRED':
+      return 'Kode OTP sudah kedaluwarsa. Silakan minta ulang.';
+    case 'USER_NOT_FOUND':
+      return 'Akun pengguna tidak ditemukan.';
+    case 'INVALID_SIGNATURE':
+      return 'Tanda tangan keamanan perangkat tidak valid. Silakan login ulang.';
+    case 'API_KEY_NOT_FOUND':
+      return 'Kunci perangkat tidak ditemukan di server. Silakan login ulang.';
+    case 'TOO_MANY_REQUESTS':
+      return 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.';
+    case 'UNAUTHORIZED':
+      return 'Sesi Anda telah berakhir. Silakan login kembali.';
+    case 'FORBIDDEN':
+      return 'Anda tidak memiliki akses untuk melakukan tindakan ini.';
+  }
+
+  if (rawMessage != null && rawMessage.isNotEmpty) {
+    final lower = rawMessage.toLowerCase();
+    if (lower.contains('invalid email or password') ||
+        lower.contains('invalid username or password')) {
+      return 'Username/email atau password salah.';
+    }
+    if (lower.contains('invalid password')) {
+      return 'Password yang Anda masukkan salah.';
+    }
+    if (lower.contains('user not found')) {
+      return 'Akun pengguna tidak ditemukan.';
+    }
+    if (lower.contains('invalid otp')) {
+      return 'Kode OTP tidak valid.';
+    }
+    if (lower.contains('otp expired')) {
+      return 'Kode OTP sudah kedaluwarsa.';
+    }
+    if (lower.contains('too many requests')) {
+      return 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.';
+    }
+  }
+
+  return null;
+}
+
+/// Mengambil ringkasan pesan validasi dari `fieldErrors` & `formErrors` (zValidator)
+String? _extractValidationDetails(Map<dynamic, dynamic> data) {
+  final details = <String>[];
+
+  final formErrors = data['formErrors'];
+  if (formErrors is List) {
+    for (final item in formErrors) {
+      final text = item?.toString().trim() ?? '';
+      if (text.isNotEmpty && !_isTechnicalMessage(text)) {
+        details.add(text);
+      }
+    }
+  }
+
+  final fieldErrors = data['fieldErrors'];
+  if (fieldErrors is Map) {
+    for (final entry in fieldErrors.entries) {
+      final value = entry.value;
+      if (value is List) {
+        for (final msg in value) {
+          final text = msg?.toString().trim() ?? '';
+          if (text.isNotEmpty && !_isTechnicalMessage(text)) {
+            details.add(text);
+          }
+        }
+      } else if (value != null) {
+        final text = value.toString().trim();
+        if (text.isNotEmpty && !_isTechnicalMessage(text)) {
+          details.add(text);
+        }
+      }
+    }
+  }
+
+  if (details.isEmpty) return null;
+  return details.toSet().join('; ');
 }
 
 /// Mendapatkan pesan error yang ramah untuk user (end-user friendly) dalam Bahasa Indonesia
@@ -68,33 +147,62 @@ String getErrorMessage(dynamic error) {
     if (error.response != null) {
       final statusCode = error.response!.statusCode;
       final data = error.response!.data;
-      
-      // Jika server mengembalikan detail error
-      if (data != null && data is Map) {
-        String? serverMsg;
-        if (data.containsKey('message') && data['message'] != null) {
-          serverMsg = data['message'].toString();
-        } else if (data.containsKey('error') && data['error'] != null) {
-          serverMsg = data['error'].toString();
+
+      if (data is Map) {
+        final rawCode = data['errorCode'] ??
+            data['code'] ??
+            (data['error'] is String &&
+                    _upperSnakeCaseRegex.hasMatch(data['error'] as String)
+                ? data['error']
+                : null);
+        final errorCode = rawCode?.toString();
+        final rawMessage = data['message']?.toString().trim();
+
+        // 1. Cek rincian validasi fieldErrors/formErrors dari zValidator
+        final validationDetails = _extractValidationDetails(data);
+        if (validationDetails != null) {
+          return validationDetails;
         }
-        
-        // Validasi apakah pesan dari server aman untuk ditampilkan ke user
-        if (serverMsg != null && serverMsg.isNotEmpty && !_isTechnicalMessage(serverMsg)) {
-          return serverMsg;
+
+        // 2. Cek mapping errorCode atau pesan standar Better Auth
+        final mapped = _translateKnownError(
+          code: errorCode,
+          rawMessage: rawMessage,
+        );
+        if (mapped != null) {
+          return mapped;
         }
-      } else if (data is String && data.isNotEmpty && !_isTechnicalMessage(data)) {
-        return data;
+
+        // 3. Gunakan message dari server jika ramah pengguna
+        if (rawMessage != null &&
+            rawMessage.isNotEmpty &&
+            !_isTechnicalMessage(rawMessage)) {
+          return rawMessage;
+        }
+
+        // 4. Fallback `error` hanya jika bukan kode UPPER_SNAKE_CASE atau prettifyError
+        final rawError = data['error']?.toString().trim();
+        if (rawError != null &&
+            rawError.isNotEmpty &&
+            !_upperSnakeCaseRegex.hasMatch(rawError) &&
+            !_isTechnicalMessage(rawError)) {
+          return rawError;
+        }
+      } else if (data is String &&
+          data.trim().isNotEmpty &&
+          !_isTechnicalMessage(data)) {
+        return data.trim();
       }
-      
-      // Gunakan mapping HTTP status code jika tidak ada pesan aman dari server
+
       if (statusCode != null) {
         return _httpStatusMessage(statusCode);
       }
     }
-    
+
     // Fallback berdasarkan tipe DioException
     switch (error.type) {
       case DioExceptionType.connectionTimeout:
+        return 'Tidak dapat menjangkau server (timeout). Pastikan server aktif dan alamat API sesuai.';
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
         return 'Koneksi ke server lambat. Silakan periksa koneksi internet Anda dan coba lagi.';
@@ -105,7 +213,7 @@ String getErrorMessage(dynamic error) {
       default:
         break;
     }
-    
+
     return 'Terjadi masalah jaringan. Pastikan perangkat Anda terhubung ke internet.';
   }
 

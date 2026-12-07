@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
@@ -120,7 +122,18 @@ class _PerangkatScreenState extends State<PerangkatScreen> {
                       final keyId = item['id']?.toString() ?? '';
                       final isCurrentDevice = keyId == _currentKeyId;
                       
-                      final metadata = item['metadata'] as Map<String, dynamic>? ?? {};
+                      final rawMetadata = item['metadata'];
+                      Map<String, dynamic> metadata = {};
+                      if (rawMetadata is Map) {
+                        metadata = Map<String, dynamic>.from(rawMetadata);
+                      } else if (rawMetadata is String && rawMetadata.isNotEmpty) {
+                        try {
+                          final decoded = jsonDecode(rawMetadata);
+                          if (decoded is Map) {
+                            metadata = Map<String, dynamic>.from(decoded);
+                          }
+                        } catch (_) {}
+                      }
                       var deviceModel = metadata['deviceModel']?.toString() ?? 'Perangkat Tidak Dikenal';
                       if (deviceModel.toLowerCase().contains('sdk_gphone')) {
                         deviceModel = 'Android Emulator';

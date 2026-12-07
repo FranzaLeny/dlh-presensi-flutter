@@ -11,9 +11,9 @@ class PresignedPostResponse {
 
   factory PresignedPostResponse.fromJson(Map<String, dynamic> json) {
     return PresignedPostResponse(
-      uploadUrl: json['uploadUrl'] as String,
-      publicUrl: json['publicUrl'] as String,
-      key: json['key'] as String,
+      uploadUrl: json['uploadUrl']?.toString() ?? '',
+      publicUrl: json['publicUrl']?.toString() ?? '',
+      key: json['key']?.toString() ?? '',
     );
   }
 }

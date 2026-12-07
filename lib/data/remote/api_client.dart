@@ -20,6 +20,18 @@ void invalidateAuthCache() {
 
 void Function()? onUnauthenticated;
 
+/// Daftar endpoint auth yang boleh mengembalikan 401 tanpa memicu auto-logout global
+const _unauthenticatedBypassPaths = [
+  '/auth/sign-in/',
+  '/auth/change-password',
+  '/auth/email-otp/',
+];
+
+bool shouldTriggerAutoLogout(RequestOptions options) {
+  final path = options.path;
+  return !_unauthenticatedBypassPaths.any((prefix) => path.contains(prefix));
+}
+
 final Dio apiClient = _createApiClient();
 
 Dio _createApiClient() {
@@ -51,8 +63,9 @@ Dio _createApiClient() {
       handler.next(options);
     },
     onError: (error, handler) async {
-      if (error.response?.statusCode == 401) {
-        // Auto logout — lazy import to avoid circular dependency
+      if (error.response?.statusCode == 401 &&
+          shouldTriggerAutoLogout(error.requestOptions)) {
+        // Auto logout — bersihkan sesi hanya untuk endpoint terautentikasi biasa
         invalidateAuthCache();
         try {
           await _storage.delete(key: 'better_auth_token');

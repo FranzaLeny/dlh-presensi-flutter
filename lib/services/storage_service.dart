@@ -29,9 +29,11 @@ class StorageService {
         return map;
       }(),
     );
-    final Map<String, dynamic> body = response.data;
-    final payload = body.containsKey('data') ? body['data'] as Map<String, dynamic> : body;
-    return PresignedPostResponse.fromJson(payload);
+    final body = response.data;
+    if (body is! Map) {
+      throw const FormatException('Respons presigned URL dari server tidak valid.');
+    }
+    return PresignedPostResponse.fromJson(Map<String, dynamic>.from(body));
   }
 
   /// Upload file ke S3/R2 menggunakan presigned PUT.
@@ -132,9 +134,15 @@ class StorageService {
       '/storage/$entity/preview',
       queryParameters: {'key': key},
     );
-    final Map<String, dynamic> body = response.data;
-    final payload = body.containsKey('data') ? body['data'] as Map<String, dynamic> : body;
-    return (payload['publicUrl'] ?? payload['url']) as String;
+    final body = response.data;
+    if (body is! Map) {
+      throw const FormatException('Respons preview URL dari server tidak valid.');
+    }
+    final url = (body['publicUrl'] ?? body['url'])?.toString() ?? '';
+    if (url.isEmpty) {
+      throw const FormatException('URL preview tidak ditemukan pada respons server.');
+    }
+    return url;
   }
 
   /// Cek apakah file ada di storage.
@@ -146,8 +154,10 @@ class StorageService {
       '/storage/$entity/exists',
       queryParameters: {'key': key},
     );
-    final Map<String, dynamic> body = response.data;
-    final payload = body.containsKey('data') ? body['data'] as Map<String, dynamic> : body;
-    return payload['exists'] as bool;
+    final body = response.data;
+    if (body is! Map) {
+      throw const FormatException('Respons cek file dari server tidak valid.');
+    }
+    return body['exists'] == true;
   }
 }
