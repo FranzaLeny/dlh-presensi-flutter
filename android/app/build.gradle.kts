@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "id.go.dlh.presensi_dlh"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

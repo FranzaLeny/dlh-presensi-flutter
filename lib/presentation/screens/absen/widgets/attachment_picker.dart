@@ -68,14 +68,14 @@ Future<void> _pickPdf(
   Function(String error) onError,
 ) async {
   try {
-    final result = await FilePicker.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
-    if (result != null && result.files.single.path != null) {
+    if (files.isNotEmpty && files.single.path != null) {
       onFilePicked(
-        result.files.single.path!,
-        result.files.single.name,
+        files.single.path!,
+        files.single.name,
         'application/pdf',
       );
     }
